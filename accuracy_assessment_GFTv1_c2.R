@@ -846,7 +846,68 @@ head(map_ref_values) ; nrow(map_ref_values)
 unique(map_ref_values$GFT_type)  # 0, 1, 2
 unique(map_ref_values$forest_type)  # 0, 1, 2   # c("Non-forest", "Natural Forest", "Planted Forest")
 
-map_ref_values <- map_ref_values %>%
+## ¡¡ Attention !! Having 3 classes, not all samples can have a unique error assignation, they can represent two different 
+## class-specific errors simultaneously: e.g. one sample can represent commission (planted) and omission (natural),
+## and therefore, it will appear in the 2 maps, with a different error classification.
+## This is because commission and omission errors are evaluated from the perspective of each individual class.
+
+
+
+
+#map_ref_values <- map_ref_values %>%
+#  mutate(
+#    class = case_when(
+#      GFT_type == 0 & forest_type == 0 ~ "Non forest",
+#      GFT_type == 1 & forest_type == 1 ~ "Natural Forest",
+#      GFT_type == 2 & forest_type == 2 ~ "Planted Forest",
+#      
+#      GFT_type == 1 & (forest_type == 0 | forest_type == 2 ) ~ "Commission error (Natural Forest)",
+#      GFT_type == 2 & (forest_type == 0 | forest_type == 1 ) ~ "Commission error (Planted Forest)",
+#      
+#      (GFT_type == 0 | GFT_type == 2) & forest_type == 1 ~ "Omission error (Natural Forest)",
+#      (GFT_type == 0 | GFT_type == 1) & forest_type == 2 ~ "Omission error (Planted Forest)"
+#    )
+#  )
+#
+#head(map_ref_values)
+#unique(map_ref_values$class)
+#
+#sum(is.na(map_ref_values$pixel_center_x))  # 0
+#sum(is.na(map_ref_values$pixel_center_y))  # 0
+#
+#
+#pts <- st_as_sf(
+#  map_ref_values,
+#  coords = c("pixel_center_x","pixel_center_y"),
+#  crs = 4326)
+#
+#pts
+#table(pts$class)
+
+## Errors from the Planted class
+map_ref_values_planted <- map_ref_values %>%
+  mutate(
+    class = case_when(
+      GFT_type == 0 & forest_type == 0 ~ "Non forest",
+      GFT_type == 1 & forest_type == 1 ~ "Natural Forest",
+      GFT_type == 2 & forest_type == 2 ~ "Planted Forest",
+      
+      GFT_type == 2 & (forest_type == 0 | forest_type == 1 ) ~ "Commission error (Planted Forest)",
+      
+      (GFT_type == 0 | GFT_type == 1) & forest_type == 2 ~ "Omission error (Planted Forest)",
+      
+      TRUE ~ "Not relevant"
+    )
+  )
+
+head(map_ref_values_planted)
+#view(map_ref_values_planted)
+unique(map_ref_values_planted$class)
+table(map_ref_values_planted$class, useNA = "always")
+
+
+## Errors from the Natural class
+map_ref_values_natural <- map_ref_values %>%
   mutate(
     class = case_when(
       GFT_type == 0 & forest_type == 0 ~ "Non forest",
@@ -854,84 +915,128 @@ map_ref_values <- map_ref_values %>%
       GFT_type == 2 & forest_type == 2 ~ "Planted Forest",
       
       GFT_type == 1 & (forest_type == 0 | forest_type == 2 ) ~ "Commission error (Natural Forest)",
-      GFT_type == 2 & (forest_type == 0 | forest_type == 1 ) ~ "Commission error (Planted Forest)",
       
       (GFT_type == 0 | GFT_type == 2) & forest_type == 1 ~ "Omission error (Natural Forest)",
-      (GFT_type == 0 | GFT_type == 1) & forest_type == 2 ~ "Omission error (Planted Forest)"
+      
+      TRUE ~ "Not relevant"
     )
   )
 
-head(map_ref_values)
-unique(map_ref_values$class)
-
-sum(is.na(map_ref_values$pixel_center_x))  # 0
-sum(is.na(map_ref_values$pixel_center_y))  # 0
+table(map_ref_values_natural$class, useNA = "always")
 
 
-pts <- st_as_sf(
-  map_ref_values,
+
+
+pts_planted <- st_as_sf(
+  map_ref_values_planted,
   coords = c("pixel_center_x","pixel_center_y"),
   crs = 4326)
 
-pts
-table(pts$class)
+pts_natural <- st_as_sf(
+  map_ref_values_natural,
+  coords = c("pixel_center_x","pixel_center_y"),
+  crs = 4326)
+
+
+pts_planted
+table(pts_planted$class)
+
 
 
 ##___________
 
 ### Write errors in KMLs ####
-GFT_ref_errors <- pts %>% 
+GFT_ref_errors_planted <- pts_planted %>% 
   rename(GFT_C2_Assessment = class)
 
-table(GFT_ref_errors$GFT_C2_Assessment)
+GFT_ref_errors_natural <- pts_natural %>% 
+  rename(GFT_C2_Assessment = class)
+
+table(GFT_ref_errors_planted$GFT_C2_Assessment)
 
 
-## all samples (can be filtered using 'GFT_C2_Assessment')
-write_this <- "yes"
-write_this <- "no"
-if(write_this == "yes"){
-  st_write(GFT_ref_errors, 
-           paste0(dir_GFTv1_assessment_c2, "GFT_C2_Assessment.kml"),  # a KML
-           delete_dsn = TRUE)
-  
-  st_write(GFT_ref_errors, 
-           paste0(dir_GFTv1_assessment_c2, "GFT_C2_Assessment.gpkg"),  # a GeoPackage
-           layer = "GFT_ref_errors")
-}
-
-#kk <- st_read(paste0(dir_GFTv1_assessment_c2, "GFT_C2_Assessment.gpkg"), layer = "GFT_ref_errors")
-#kk
+### all samples (can be filtered using 'GFT_C2_Assessment')
+#write_this <- "yes"
+#write_this <- "no"
+#if(write_this == "yes"){
+#  st_write(GFT_ref_errors, 
+#           paste0(dir_GFTv1_assessment_c2, "GFT_C2_Assessment.kml"),  # a KML
+#           delete_dsn = TRUE)
+#  
+#  st_write(GFT_ref_errors, 
+#           paste0(dir_GFTv1_assessment_c2, "GFT_C2_Assessment.gpkg"),  # a GeoPackage
+#           layer = "GFT_ref_errors")
+#}
+#
+##kk <- st_read(paste0(dir_GFTv1_assessment_c2, "GFT_C2_Assessment.gpkg"), layer = "GFT_ref_errors")
+##kk
 
 
 ## Commission error (Planted Forest)
-GFT_C2_CommissErrorPlanted <- GFT_ref_errors %>% 
+GFT_C2_CommissErrorPlanted <- GFT_ref_errors_planted %>% 
   filter(GFT_C2_Assessment == "Commission error (Planted Forest)") #%>% print()
 
 GFT_C2_CommissErrorPlanted
 
+write_this <- "yes"
 write_this <- "no"
 if(write_this == "yes"){
   st_write(GFT_C2_CommissErrorPlanted, 
-           paste0(dir_GFTv1_assessment_c2, "GFT_C2_CommissErrorPlanted.kml"),
+           paste0(dir_GFTv1_assessment_c2, "GFT_v1_C2_CommissErrorPlanted.kml"),
            delete_dsn = TRUE)
 }
 
 
-## All errors
-table(GFT_ref_errors$GFT_C2_Assessment)
+## All errors planted
+table(GFT_ref_errors_planted$GFT_C2_Assessment)
 
-GFT_C2_AllErrors <- GFT_ref_errors %>% 
+GFT_C2_AllErrors_planted <- GFT_ref_errors_planted %>% 
   filter(str_starts(GFT_C2_Assessment, "^(Comm|Om)")) #%>% pull("GFT_C2_Assessment") %>% table()
 
-table(GFT_C2_AllErrors$GFT_C2_Assessment)
+table(GFT_C2_AllErrors_planted$GFT_C2_Assessment)
 
+write_this <- "yes"
 write_this <- "no"
 if(write_this == "yes"){
-  st_write(GFT_C2_AllErrors, 
-           paste0(dir_GFTv1_assessment_c2, "GFT_C2_AllErrors.kml"),
+  st_write(GFT_C2_AllErrors_planted, 
+           paste0(dir_GFTv1_assessment_c2, "GFT_v1_C2_AllErrors_Planted.kml"),
            delete_dsn = TRUE)
 }
 
+
+## Commission error (Natural Forest)
+GFT_C2_CommissErrorNatural <- GFT_ref_errors_natural %>% 
+  filter(GFT_C2_Assessment == "Commission error (Natural Forest)") #%>% print()
+
+GFT_C2_CommissErrorNatural
+
+write_this <- "yes"
+write_this <- "no"
+if(write_this == "yes"){
+  st_write(GFT_C2_CommissErrorNatural, 
+           paste0(dir_GFTv1_assessment_c2, "GFT_v1_C2_CommissErrorNatural.kml"),
+           delete_dsn = TRUE)
+}
+
+
+## All errors natural
+table(GFT_ref_errors_natural$GFT_C2_Assessment)
+
+GFT_C2_AllErrors_natural <- GFT_ref_errors_natural %>% 
+  filter(str_starts(GFT_C2_Assessment, "^(Comm|Om)")) #%>% pull("GFT_C2_Assessment") %>% table()
+
+table(GFT_C2_AllErrors_natural$GFT_C2_Assessment)
+
+write_this <- "yes"
+write_this <- "no"
+if(write_this == "yes"){
+  st_write(GFT_C2_AllErrors_natural, 
+           paste0(dir_GFTv1_assessment_c2, "GFT_v1_C2_AllErrors_Natural.kml"),
+           delete_dsn = TRUE)
+}
+
+
+      
 
 ##___________
 
@@ -1843,7 +1948,9 @@ unique(pts$class)
 #"Natural Forest"                    "Non forest"                        "Omission error (Natural Forest)" #"Commission error (Natural Forest)" "Commission error (Planted Forest)" "Planted Forest"                  #"Omission error (Planted Forest)" 
 
 ## Planted forests
-pts_planted <- pts %>% 
+pts_planted_all <- pts_planted
+
+pts_planted <- pts_planted %>% 
   #filter(class %in% c("Planted Forest", "Commission error (Planted Forest)", "Omission error (Planted Forest)"))
   filter(class %in% c("Commission error (Planted Forest)", "Omission error (Planted Forest)"))
 
@@ -1862,7 +1969,9 @@ ggsave(filename = file.path(Fig13_dir, Fig13_Filename),
 
 
 ## Natural Foorests
-pts_natural <- pts %>% 
+pts_natural_all <- pts_natural 
+
+pts_natural <- pts_natural %>% 
   filter(class %in% c("Natural Forest", "Commission error (Natural Forest)", "Omission error (Natural Forest)"))
 
 p_natural_1<- plot_error_map(pts = pts_natural, world = world, figure_title = figure_title)

@@ -904,7 +904,8 @@ res <- report_error_matrix(
   ref_col    = "forest_type",
   assessment = scenario_AA,
   output_dir = dir_GFTv2_assessment_c2,     # change the name
-  export_file = "yes",
+  #export_file = "yes",
+  export_file = "no",
   png_file = png_file
 )
 
@@ -925,7 +926,58 @@ head(map_ref_values) ; nrow(map_ref_values)
 unique(map_ref_values$GFT_type)  # 0, 1, 2
 unique(map_ref_values$forest_type)  # 0, 1, 2   # c("Non-forest", "Natural Forest", "Planted Forest")
 
-map_ref_values <- map_ref_values %>%
+## ¡¡ Attention !! Having 3 classes, not all samples can have a unique error assignation, they can represent two different 
+## class-specific errors simultaneously: e.g. one sample can represent commission (planted) and omission (natural),
+## and therefore, it will appear in the 2 maps, with a different error classification.
+## This is because commission and omission errors are evaluated from the perspective of each individual class.
+
+
+#map_ref_values <- map_ref_values %>%
+#  mutate(
+#    class = case_when(
+#      GFT_type == 0 & forest_type == 0 ~ "Non forest",
+#      GFT_type == 1 & forest_type == 1 ~ "Natural Forest",
+#      GFT_type == 2 & forest_type == 2 ~ "Planted Forest",
+#      
+#      GFT_type == 1 & (forest_type == 0 | forest_type == 2 ) ~ "Commission error (Natural Forest)",
+#      GFT_type == 2 & (forest_type == 0 | forest_type == 1 ) ~ "Commission error (Planted Forest)",
+#      
+#      (GFT_type == 0 | GFT_type == 2) & forest_type == 1 ~ "Omission error (Natural Forest)",
+#      (GFT_type == 0 | GFT_type == 1) & forest_type == 2 ~ "Omission error (Planted Forest)"
+#    )
+#  )
+#
+#head(map_ref_values)
+#unique(map_ref_values$class)
+#table(map_ref_values$class, useNA = "always")
+#
+#sum(is.na(map_ref_values$pixel_center_x))  # 0
+#sum(is.na(map_ref_values$pixel_center_y))  # 0
+
+## Errors from the Planted class
+map_ref_values_planted <- map_ref_values %>%
+  mutate(
+    class = case_when(
+      GFT_type == 0 & forest_type == 0 ~ "Non forest",
+      GFT_type == 1 & forest_type == 1 ~ "Natural Forest",
+      GFT_type == 2 & forest_type == 2 ~ "Planted Forest",
+      
+      GFT_type == 2 & (forest_type == 0 | forest_type == 1 ) ~ "Commission error (Planted Forest)",
+      
+      (GFT_type == 0 | GFT_type == 1) & forest_type == 2 ~ "Omission error (Planted Forest)",
+      
+      TRUE ~ "Not relevant"
+    )
+  )
+
+head(map_ref_values_planted)
+#view(map_ref_values_planted)
+unique(map_ref_values_planted$class)
+table(map_ref_values_planted$class, useNA = "always")
+
+
+## Errors from the Natural class
+map_ref_values_natural <- map_ref_values %>%
   mutate(
     class = case_when(
       GFT_type == 0 & forest_type == 0 ~ "Non forest",
@@ -933,56 +985,63 @@ map_ref_values <- map_ref_values %>%
       GFT_type == 2 & forest_type == 2 ~ "Planted Forest",
       
       GFT_type == 1 & (forest_type == 0 | forest_type == 2 ) ~ "Commission error (Natural Forest)",
-      GFT_type == 2 & (forest_type == 0 | forest_type == 1 ) ~ "Commission error (Planted Forest)",
-      
+
       (GFT_type == 0 | GFT_type == 2) & forest_type == 1 ~ "Omission error (Natural Forest)",
-      (GFT_type == 0 | GFT_type == 1) & forest_type == 2 ~ "Omission error (Planted Forest)"
+      
+      TRUE ~ "Not relevant"
     )
   )
 
-head(map_ref_values)
-unique(map_ref_values$class)
-
-sum(is.na(map_ref_values$pixel_center_x))  # 0
-sum(is.na(map_ref_values$pixel_center_y))  # 0
+table(map_ref_values_natural$class, useNA = "always")
 
 
-pts <- st_as_sf(
-  map_ref_values,
+
+
+pts_planted <- st_as_sf(
+  map_ref_values_planted,
   coords = c("pixel_center_x","pixel_center_y"),
   crs = 4326)
 
-pts
-table(pts$class)
+pts_natural <- st_as_sf(
+  map_ref_values_natural,
+  coords = c("pixel_center_x","pixel_center_y"),
+  crs = 4326)
+
+
+pts_planted
+table(pts_planted$class)
 
 
 ##___________
 
 ### Write errors in KMLs and GeoPackages ####
-GFT_ref_errors <- pts %>% 
+GFT_ref_errors_planted <- pts_planted %>% 
   rename(GFT_C2_Assessment = class)
 
-table(GFT_ref_errors$GFT_C2_Assessment)
+GFT_ref_errors_natural <- pts_natural %>% 
+  rename(GFT_C2_Assessment = class)
+
+table(GFT_ref_errors_planted$GFT_C2_Assessment)
 
 
-## all samples (can be filtered using 'GFT_C2_Assessment')
-write_this <- "yes"
-write_this <- "no"
-if(write_this == "yes"){
-  st_write(GFT_ref_errors, 
-           paste0(dir_GFTv2_assessment_c2, "GFT_v2_C2_Assessment.kml"),
-           delete_dsn = TRUE)
-  
-  st_write(GFT_ref_errors, 
-           paste0(dir_GFTv2_assessment_c2, "GFT_v2_C2_Assessment.gpkg"),  # a GeoPackage
-           layer = "GFT_ref_errors")
-}
+### all samples (can be filtered using 'GFT_C2_Assessment')
+#write_this <- "yes"
+#write_this <- "no"
+#if(write_this == "yes"){
+#  st_write(GFT_ref_errors, 
+#           paste0(dir_GFTv2_assessment_c2, "GFT_v2_C2_Assessment.kml"),
+#           delete_dsn = TRUE)
+#  
+#  st_write(GFT_ref_errors, 
+#           paste0(dir_GFTv2_assessment_c2, "GFT_v2_C2_Assessment.gpkg"),  # a GeoPackage
+#           layer = "GFT_ref_errors")
+#}
 
 
 
 
 ## Commission error (Planted Forest)
-GFT_C2_CommissErrorPlanted <- GFT_ref_errors %>% 
+GFT_C2_CommissErrorPlanted <- GFT_ref_errors_planted %>% 
   filter(GFT_C2_Assessment == "Commission error (Planted Forest)") #%>% print()
 
 GFT_C2_CommissErrorPlanted
@@ -996,21 +1055,59 @@ if(write_this == "yes"){
 }
 
 
-## All errors
-table(GFT_ref_errors$GFT_C2_Assessment)
+## All errors planted
+table(GFT_ref_errors_planted$GFT_C2_Assessment)
 
-GFT_C2_AllErrors <- GFT_ref_errors %>% 
+GFT_C2_AllErrors_planted <- GFT_ref_errors_planted %>% 
   filter(str_starts(GFT_C2_Assessment, "^(Comm|Om)")) #%>% pull("GFT_C2_Assessment") %>% table()
 
-table(GFT_C2_AllErrors$GFT_C2_Assessment)
+table(GFT_C2_AllErrors_planted$GFT_C2_Assessment)
 
 write_this <- "yes"
 write_this <- "no"
 if(write_this == "yes"){
-  st_write(GFT_C2_AllErrors, 
-           paste0(dir_GFTv2_assessment_c2, "GFT_v2_C2_AllErrors.kml"),
+  st_write(GFT_C2_AllErrors_planted, 
+           paste0(dir_GFTv2_assessment_c2, "GFT_v2_C2_AllErrors_Planted.kml"),
            delete_dsn = TRUE)
 }
+
+
+
+## Commission error (Natural Forest)
+GFT_C2_CommissErrorNatural <- GFT_ref_errors_natural %>% 
+  filter(GFT_C2_Assessment == "Commission error (Natural Forest)") #%>% print()
+
+GFT_C2_CommissErrorNatural
+
+write_this <- "yes"
+write_this <- "no"
+if(write_this == "yes"){
+  st_write(GFT_C2_CommissErrorNatural, 
+           paste0(dir_GFTv2_assessment_c2, "GFT_v2_C2_CommissErrorNatural.kml"),
+           delete_dsn = TRUE)
+}
+
+
+## All errors natural
+table(GFT_ref_errors_natural$GFT_C2_Assessment)
+
+GFT_C2_AllErrors_natural <- GFT_ref_errors_natural %>% 
+  filter(str_starts(GFT_C2_Assessment, "^(Comm|Om)")) #%>% pull("GFT_C2_Assessment") %>% table()
+
+table(GFT_C2_AllErrors_natural$GFT_C2_Assessment)
+
+write_this <- "yes"
+write_this <- "no"
+if(write_this == "yes"){
+  st_write(GFT_C2_AllErrors_natural, 
+           paste0(dir_GFTv2_assessment_c2, "GFT_v2_C2_AllErrors_Natural.kml"),
+           delete_dsn = TRUE)
+}
+
+
+
+
+
 
 
 ##___________
@@ -1018,62 +1115,62 @@ if(write_this == "yes"){
 
 ### Check Commission Errors ####
 
-GFT_C2_AllErrors %>% head()
-GFT_C2_AllErrors %>% pull(GFT_C2_Assessment) %>% unique() %>% sort()
-
-GFT_C2_AllErrors %>% #head()
-  #filter(str_starts(as.character(strata), "5") & str_starts(as.character(GFT_C2_Assessment), "Commi")) %>%  #nrow()   # 349
-  filter(str_starts(as.character(strata), "5") & str_starts(as.character(GFT_C2_Assessment), "Commi")) %>%  #nrow()   # 349
-  head()
-  #pull(strata) %>% unique() %>% sort()
-  #pull(sample_id) %in% c(1955516, 1955432) %>% sum()
-
-
-GFT_C2_AllErrors %>% #head()
-  filter(str_starts(as.character(GFT_C2_Assessment), "Commi")) %>%  #nrow()    # 1095
-  pull("strata") %>%  table()
-
-
-GFT_C2_AllErrors %>% #head()
-  filter(str_starts(as.character(GFT_C2_Assessment), "Commi")) %>% 
-  left_join(valid_all %>% select(Region, X2024_1st_sample_id), by = c("sample_id" = "X2024_1st_sample_id")) %>%  #nrow() # 1095   #head()
-  #pull("Region") %>%  is.na() %>%  sum()  # 0
-  #left_join(valid_all %>% select(Region, location_id), by = c("sample_id" = "location_id")) %>%  #nrow() # 1095   #head()
-  #pull("Region") %>%  is.na() %>%  sum()  # 780
-  pull("Region") %>%  table() %>%  #sum()
-  sort(decreasing = TRUE)
-
-  
-
-#        Northern, Central and Eastern Europe                               Northern Asia                   Alaska, Canada, Greenland 
-#                                         214                                         167                                         101 
-#                        Mediterranean Europe                                Eastern Asia                       Eastern South America 
-#                                          98                                          87                                          81 
-# USA, Mexico, Central America, the Caribbean                                   Australia                             Southern Africa 
-#                                          69                                          61                                          56 
-#                             Northern Africa                    South and Southeast Asia                       Western South America 
-#                                          42                                          40                                          40 
-#             New Zealand and Pacific Islands                   Central Asia, Middle East 
-#                                          29                                          10 
-
-
-# V2
-#        Northern, Central and Eastern Europe                               Northern Asia 
-#                                         212                                         167 
-#         Alaska, Canada, Greenland                        Mediterranean Europe 
-#                                         103                                          96 
-#            Eastern Asia                       Eastern South America 
-#                                         86                                          82 
-#USA, Mexico, Central America, the Caribbean                                   Australia 
-#                                         67                                          61 
-#     Southern Africa                             Northern Africa 
-#                                         58                                          44 
-#                South and Southeast Asia                       Western South America 
-#                                         41                                          41 
-#            New Zealand and Pacific Islands                   Central Asia, Middle East 
-#                                         29                                          11 
- 
-##___________
+#GFT_C2_AllErrors %>% head()
+#GFT_C2_AllErrors %>% pull(GFT_C2_Assessment) %>% unique() %>% sort()
+#
+#GFT_C2_AllErrors %>% #head()
+#  #filter(str_starts(as.character(strata), "5") & str_starts(as.character(GFT_C2_Assessment), "Commi")) %>%  #nrow()   # 349
+#  filter(str_starts(as.character(strata), "5") & str_starts(as.character(GFT_C2_Assessment), "Commi")) %>%  #nrow()   # 349
+#  head()
+#  #pull(strata) %>% unique() %>% sort()
+#  #pull(sample_id) %in% c(1955516, 1955432) %>% sum()
+#
+#
+#GFT_C2_AllErrors %>% #head()
+#  filter(str_starts(as.character(GFT_C2_Assessment), "Commi")) %>%  #nrow()    # 1095
+#  pull("strata") %>%  table()
+#
+#
+#GFT_C2_AllErrors %>% #head()
+#  filter(str_starts(as.character(GFT_C2_Assessment), "Commi")) %>% 
+#  left_join(valid_all %>% select(Region, X2024_1st_sample_id), by = c("sample_id" = "X2024_1st_sample_id")) %>%  #nrow() # 1095   ##head()
+#  #pull("Region") %>%  is.na() %>%  sum()  # 0
+#  #left_join(valid_all %>% select(Region, location_id), by = c("sample_id" = "location_id")) %>%  #nrow() # 1095   #head()
+#  #pull("Region") %>%  is.na() %>%  sum()  # 780
+#  pull("Region") %>%  table() %>%  #sum()
+#  sort(decreasing = TRUE)
+#
+#  
+#
+##        Northern, Central and Eastern Europe                               Northern Asia                   Alaska, Canada, Greenland 
+##                                         214                                         167                                         101 
+##                        Mediterranean Europe                                Eastern Asia                       Eastern South America 
+##                                          98                                          87                                          81 
+## USA, Mexico, Central America, the Caribbean                                   Australia                             Southern Africa 
+##                                          69                                          61                                          56 
+##                             Northern Africa                    South and Southeast Asia                       Western South America 
+##                                          42                                          40                                          40 
+##             New Zealand and Pacific Islands                   Central Asia, Middle East 
+##                                          29                                          10 
+#
+#
+## V2
+##        Northern, Central and Eastern Europe                               Northern Asia 
+##                                         212                                         167 
+##         Alaska, Canada, Greenland                        Mediterranean Europe 
+##                                         103                                          96 
+##            Eastern Asia                       Eastern South America 
+##                                         86                                          82 
+##USA, Mexico, Central America, the Caribbean                                   Australia 
+##                                         67                                          61 
+##     Southern Africa                             Northern Africa 
+##                                         58                                          44 
+##                South and Southeast Asia                       Western South America 
+##                                         41                                          41 
+##            New Zealand and Pacific Islands                   Central Asia, Middle East 
+##                                         29                                          11 
+# 
+###___________
 
 
 
@@ -1358,27 +1455,33 @@ plot_error_map <- function(pts, world, figure_title = NULL) {
     "Commission error (Natural Forest)" = "#FF7F00",
     "Commission error (Planted Forest)" = "#FDBF00",
     "Omission error (Natural Forest)" = "#1F78B4",
-    "Omission error (Planted Forest)" = "#6E9F6D"
+    "Omission error (Planted Forest)" = "#6E9F6D",
+    "Commission error (Natural Forest) / Omission error (Planted Forest)" = "#C47F00",
+    "Commission error (Planted Forest) / Omission error (Natural Forest)" = "#005A8D"
   )
   
   # Point sizes
   class_sizes <- c(
     "Natural Forest" = 0.60,
     "Planted Forest" = 0.60,
-    "Commission error (Natural Forest)" = 1.20,
-    "Commission error (Planted Forest)" = 1.20,
-    "Omission error (Natural Forest)" = 1.20,
-    "Omission error (Planted Forest)" = 1.20
+    "Commission error (Natural Forest)" = 0.7,
+    "Commission error (Planted Forest)" = 0.7,
+    "Omission error (Natural Forest)"   = 0.7,
+    "Omission error (Planted Forest)"   = 0.7,
+    "Commission error (Natural Forest) / Omission error (Planted Forest)" = 0.7,
+    "Commission error (Planted Forest) / Omission error (Natural Forest)" = 0.7
   )
   
   # Legend point sizes
   legend_sizes <- c(
     "Natural Forest" = 2,
     "Planted Forest" = 2,
-    "Commission error (Natural Forest)" = 4,
-    "Commission error (Planted Forest)" = 4,
-    "Omission error (Natural Forest)" = 4,
-    "Omission error (Planted Forest)" = 4
+    "Commission error (Natural Forest)" = 2,#4,
+    "Commission error (Planted Forest)" = 2,#4,
+    "Omission error (Natural Forest)"   = 2,#4,
+    "Omission error (Planted Forest)"   = 2,#4
+    "Commission error (Natural Forest) / Omission error (Planted Forest)" = 2,
+    "Commission error (Planted Forest) / Omission error (Natural Forest)" = 2
   )
   
   # Start plot
@@ -1412,8 +1515,13 @@ plot_error_map <- function(pts, world, figure_title = NULL) {
     "Commission error (Natural Forest)",
     "Commission error (Planted Forest)",
     "Omission error (Natural Forest)",
-    "Omission error (Planted Forest)"
+    "Omission error (Planted Forest)",
+    "Commission error (Natural Forest) / Omission error (Planted Forest)",
+    "Commission error (Planted Forest) / Omission error (Natural Forest)"
   )
+  
+  # Legend layout: 2 rows if combined error classes are present
+  nrow_legend <- if (any(grepl(" / ", classes, fixed = TRUE))) 2 else 1
   
   p <- p +
     scale_colour_manual(
@@ -1423,6 +1531,8 @@ plot_error_map <- function(pts, world, figure_title = NULL) {
     
     guides(
       colour = guide_legend(
+        nrow = nrow_legend,
+        byrow = TRUE,
         override.aes = list(
           size = legend_sizes[class_order[class_order %in% classes]],
           alpha = 1
@@ -1448,6 +1558,7 @@ plot_error_map <- function(pts, world, figure_title = NULL) {
       ),
       plot.title.position = "plot",
       legend.position = "bottom",
+      legend.direction = "horizontal",
       legend.title = element_blank(),
       legend.text = element_text(size = 11)
     )
@@ -1456,14 +1567,17 @@ plot_error_map <- function(pts, world, figure_title = NULL) {
 }
 
 
-head(pts)
-unique(pts$class)
-#"Natural Forest"                    "Non forest"                        "Omission error (Natural Forest)" #"Commission error (Natural Forest)" "Commission error (Planted Forest)" "Planted Forest"                  #"Omission error (Planted Forest)" 
-
 ## Planted forests
-pts_planted <- pts %>% 
-  #filter(class %in% c("Planted Forest", "Commission error (Planted Forest)", "Omission error (Planted Forest)"))
-  filter(class %in% c("Commission error (Planted Forest)", "Omission error (Planted Forest)"))
+
+head(pts_planted)
+unique(pts_planted$class)
+# "Natural Forest"                    "Non forest"                        "Not relevant"                     
+# "Omission error (Planted Forest)"   "Commission error (Planted Forest)" "Planted Forest" 
+
+pts_planted_all <- pts_planted
+pts_planted <- pts_planted %>% 
+  #filter(class %in% c("Planted Forest", "Commission error (Planted Forest)", "Omission error (Planted Forest)")) # if you want to plot also "Planted Frest"
+  filter(class %in% c("Commission error (Planted Forest)", "Omission error (Planted Forest)"))   # 426 points
 
 p_planted_1 <- plot_error_map(pts = pts_planted, world = world, figure_title = figure_title)
 p_planted_1
@@ -1486,8 +1600,10 @@ if(plot_this == "yes"){
 
 
 ## Natural Forests
-pts_natural <- pts %>% 
-  filter(class %in% c("Natural Forest", "Commission error (Natural Forest)", "Omission error (Natural Forest)"))
+pts_natural_all <- pts_natural 
+pts_natural <- pts_natural %>% 
+  #filter(class %in% c("Natural Forest", "Commission error (Natural Forest)", "Omission error (Natural Forest)"))
+  filter(class %in% c("Commission error (Natural Forest)", "Omission error (Natural Forest)"))   # 1713 points
 
 p_natural_1<- plot_error_map(pts = pts_natural, world = world, figure_title = figure_title)
 p_natural_1
@@ -1816,7 +1932,9 @@ strataGFC_withForest %>% length # 120
 strataGFC_withForest[!strataGFC_withForest %in% strataGFC_GFT_withForest]
 # 2223 North America * wetland rare
 # 6029 northern eurasia * tundra
-# Hello guys, some good news about the 2-class GFT assessment. Remember that I found 31 strata that ended up with no samples when removing the 758 samples that fall out of forest in GFC-v4? So these are actually non forested strata such as Africa desert, North America*tundra or Europe*Water rare. So,  think I can now go ahead with the assessment
+# I found 31 strata that ended up with no samples when removing the 758 samples that fall out of forest in GFC-v4. 
+# These are actually non forested strata such as Africa desert, North America*tundra or Europe*Water rare. So, we 
+# can go ahead with the assessment
 
 
 
@@ -1887,8 +2005,6 @@ write_csv(df_stratum_weights, paste0(dir_GFTv2_asssessment_c2_2class, "GFC2020_V
 
 
 
-
-#
 
 
 ### 2-class assessment: Natural Forest vs Planted Forest ####
@@ -2337,7 +2453,8 @@ res_2class <- report_error_matrix(
   assessment = scenario_AA_2class,
   output_dir = dir_GFTv2_asssessment_c2_2class,
   excel_file = xlsx_fileName,
-  export_file = "yes",
+  #export_file = "yes",
+  export_file = "no",
   png_file = png_file
 )
 
@@ -2352,7 +2469,164 @@ res_2class$flextable
 
 
 
+### Error maps ####
+
+head(map_ref_values_2class)
+unique(map_ref_values_2class$GFT2020_V2)  # 10  1 20
+table(map_ref_values_2class$GFT2020_V2, useNA = "always")  # 2683 2740  534    0 
+table(map_ref_values_2class$GFT2020_V2, useNA = "always") %>% sum  # 5957
 
 
+head(map_ref_values_2class)
+nrow(map_ref_values_2class)  # 5957
+unique(map_ref_values_2class$reference_2class) 
+unique(map_ref_values_2class$map_2class) 
+table(map_ref_values_2class$reference_2class)
+table(map_ref_values_2class$reference_2class) %>% sum  # 5957
+unique(map_ref_values_2class$map_2class)
+table(map_ref_values_2class$map_2class)
+table(map_ref_values_2class$map_2class) %>% sum   # 5957
+
+map_ref_values_2class_natural <- map_ref_values_2class %>%
+  mutate(
+    class = case_when(
+      map_2class == 1 & reference_2class == 1 ~ "Natural Forest",
+      map_2class == 2 & reference_2class == 2 ~ "Planted Forest",
+      
+      map_2class == 1 & reference_2class == 2 ~ "Commission error (Natural Forest)",
+      
+      map_2class == 2 & reference_2class == 1 ~ "Omission error (Natural Forest)",
+      
+      TRUE ~ "Not relevant"
+    )
+  )
+
+head(map_ref_values_2class_natural)
+table(map_ref_values_2class_natural$class, useNA = "always")
+
+
+pts_natural_2class <- st_as_sf(
+  map_ref_values_2class_natural,
+  coords = c("X2024_1st_pixel_center_x","X2024_1st_pixel_center_y"),
+  crs = 4326)
+
+pts_natural_2class
+table(pts_natural_2class$class)
+
+
+
+map_ref_values_2class_planted <- map_ref_values_2class %>%
+  mutate(
+    class = case_when(
+      map_2class == 1 & reference_2class == 1 ~ "Natural Forest",
+      map_2class == 2 & reference_2class == 2 ~ "Planted Forest",
+      
+      map_2class == 2 & reference_2class == 1 ~ "Commission error (Planted Forest)",
+      
+      map_2class == 1 & reference_2class == 2 ~ "Omission error (Planted Forest)",
+      
+      TRUE ~ "Not relevant"
+    )
+  )
+
+table(map_ref_values_2class_planted$class, useNA = "always")
+
+
+pts_planted_2class <- st_as_sf(
+  map_ref_values_2class_planted,
+  coords = c("X2024_1st_pixel_center_x","X2024_1st_pixel_center_y"),
+  crs = 4326)
+
+table(pts_planted_2class$class)
+
+
+## Planted forests
+pts_planted_2class_all <- pts_planted_2class
+pts_planted_2class <- pts_planted_2class_all %>% 
+  #filter(class %in% c("Planted Forest", "Commission error (Planted Forest)", "Omission error (Planted Forest)")) # if you want to plot also "Planted Frest"
+  filter(class %in% c("Commission error (Planted Forest)", "Omission error (Planted Forest)"))   # 340 points
+
+p_planted_1 <- plot_error_map(pts = pts_planted_2class, world = world, figure_title = figure_title)
+p_planted_1
+
+# save figure
+Fig13_dir <- dir_GFTv2_asssessment_c2_2class
+figure_name
+
+Fig13_Filename <- paste0("Fig_ErrorDistribution_", "PlantedForest_",
+                         figure_name, "_2class.png")
+
+plot_this <- "yes"
+plot_this <- "no"
+if(plot_this == "yes"){
+  ggsave(filename = file.path(Fig13_dir, Fig13_Filename), 
+         plot = p_planted_1, 
+         width = 20, height = 12, units = "cm", dpi = 600, bg = "white")
+}
+
+
+
+## Natural Forests
+pts_natural_2class_all <- pts_natural_2class
+pts_natural_2class <- pts_natural_2class_all %>% 
+  #filter(class %in% c("Natural Forest", "Commission error (Natural Forest)", "Omission error (Natural Forest)"))
+  filter(class %in% c("Commission error (Natural Forest)", "Omission error (Natural Forest)"))   # 340 points
+
+p_natural_1<- plot_error_map(pts = pts_natural_2class, world = world, figure_title = figure_title)
+p_natural_1
+
+
+
+# save figure
+Fig13_Filename <- paste0("Fig_ErrorDistribution_", "NaturalForest_",
+                         figure_name, "_2class.png")
+Fig13_Filename
+
+plot_this <- "yes"
+plot_this <- "no"
+if(plot_this == "yes"){
+  ggsave(filename = file.path(Fig13_dir, Fig13_Filename), 
+         plot = p_natural_1, 
+         width = 20, height = 12, units = "cm", dpi = 600, bg = "white")
+}
+
+
+
+# one single figure
+
+
+unique(pts_natural_2class_all$class)
+
+pts_planted_natural_2class_all <- pts_planted_2class_all %>% 
+  mutate(
+    class = case_when(
+      class == "Commission error (Planted Forest)" ~ "Commission error (Planted Forest) / Omission error (Natural Forest)",
+      class == "Omission error (Planted Forest)" ~ "Commission error (Natural Forest) / Omission error (Planted Forest)",
+      TRUE ~ "Not relevant"
+    )
+  ) %>% #pull(class) %>%  table
+  filter_out(class == "Not relevant")
+
+
+pts_planted_natural_2class_all
+
+
+
+p_all_1<- plot_error_map(pts = pts_planted_natural_2class_all, world = world, figure_title = figure_title)
+p_all_1
+
+
+# save figure
+Fig13_Filename <- paste0("Fig_ErrorDistribution_", "Natural_Planted_",
+                         figure_name, "_2class.png")
+Fig13_Filename
+
+plot_this <- "yes"
+plot_this <- "no"
+if(plot_this == "yes"){
+  ggsave(filename = file.path(Fig13_dir, Fig13_Filename), 
+         plot = p_all_1, 
+         width = 20, height = 12, units = "cm", dpi = 600, bg = "white")
+}
 
 
